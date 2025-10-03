@@ -1,0 +1,67 @@
+--- a/src/nix/templates/python-bridge-pattern/flake.nix
++++ b/src/nix/templates/python-bridge-pattern/flake.nix
+@@ -18,6 +18,13 @@
+         janus-swi = grimoireEnv.janus-swi;
+       };
+
++      # Create unified Python environment
++      pythonEnv = grimoireEnv.python.withPackages (ps: with ps; [
++        pydantic
++        grimoireEnv.janus-swi
++        bridge-domain
++      ]);
++
+     in
+     {
+       bridge-domain = bridge-domain;
+@@ -29,25 +36,17 @@
+     let
+       pkgs = nixpkgs.legacyPackages.${system};
+       grimoireEnv = grimoire.lib.mkGrimoireEnv pkgs;
+-
+-      # Create Python environment with janus-swi, pydantic, and bridge-domain
+-      pythonEnv = grimoireEnv.python.withPackages (ps: [
+-        ps.pydantic
+-        grimoireEnv.janus-swi
+-        self.packages.${system}.bridge-domain
+-      ]);
+     in
+     {
+       default = pkgs.mkShell (grimoireEnv.env // {
+         buildInputs = grimoireEnv.buildInputs ++ [
+-          pythonEnv
++          self.packages.${system}.pythonEnv
+           grimoire.packages.${system}.grimoire
+         ];
+
+-
+         shellHook = ''
+           echo "Python-Prolog Bridge Pattern Development Environment"
+           echo "SWI-Prolog: ${grimoireEnv.swipl}/bin/swipl"
+-          echo "Python with janus-swi: ${pythonEnv}/bin/python"
++          echo "Python with janus-swi: ${self.packages.${system}.pythonEnv}/bin/python"
+           echo ""
+           echo "Run 'grimoire exec semantics.pl' to test the bridge"
+           echo "Run 'grimoire test -- semantics.plt' to run tests"
+@@ -58,16 +57,10 @@
+     checks = forAllSystems (system:
+     let
+       pkgs = nixpkgs.legacyPackages.${system};
+-      pythonEnv = grimoire.lib.mkGrimoireEnv(pkgs).python.withPackages (p:
+-        grimoire.lib.mkGrimoireEnv(pkgs).python.pkgs ++ [self.packages.${system}.bridge-domain]
+-      );
+     in
+     {
+       # Run Prolog tests using Grimoire's main executable
+       bridge-tests = pkgs.runCommand "bridge-tests" {
+-        buildInputs = [ grimoire.packages.${system}.grimoire ];
++        buildInputs = [
++          grimoire.packages.${system}.grimoire
++          self.packages.${system}.pythonEnv
++        ];
+       } ''
+         cd ${./.}
+-        export PYTHONPATH="${pythonEnv}/${pkgs.python3.sitePackages}:$PYTHONPATH"
+         ${grimoire.packages.${system}.grimoire}/bin/grimoire exec -g "run_tests" -t "halt" semantics.plt
+         touch $out
+       '';
